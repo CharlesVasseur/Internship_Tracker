@@ -27,6 +27,11 @@ from tracker.queries import (
     list_opportunities,
     list_other_offices,
 )
+from tracker.opportunity_filter import (
+    parse_words,
+    review_ids_to_dismiss,
+    split_by_words,
+)
 from tracker.service import (
     add_application,
     add_manual_opportunity,
@@ -34,7 +39,7 @@ from tracker.service import (
     add_note,
     save_application,
     set_application_opportunity,
-    set_opportunity_state,
+    set_opportunities_state,
     update_manual_opportunity,
     record_manual_check,
     set_firm_monitoring,
@@ -725,12 +730,24 @@ def render_firms_page() -> None:
                 st.caption("No check yet.")
 
             st.subheader("Opportunities")
+            opportunity_action_key = f"opportunity_action_{firm_id}"
+            opportunity_action_message = st.session_state.pop(
+                opportunity_action_key,
+                None,
+            )
+            if opportunity_action_message is not None:
+                kind, text = opportunity_action_message
+                if kind == "success":
+                    st.success(text)
+                else:
+                    st.error(text)
+
             show_closed = st.checkbox(
                 "Show dismissed and closed opportunities",
                 value=False,
                 key=f"show_closed_{selected_firm['firm_id']}",
             )
-            shown_opportunities = (
+            visible_opportunities = (
                 opportunities
                 if show_closed
                 else [
@@ -739,11 +756,118 @@ def render_firms_page() -> None:
                     if opportunity["state"] not in ("Closed", "No match")
                 ]
             )
-            hidden_count = len(opportunities) - len(shown_opportunities)
+            hidden_count = len(opportunities) - len(visible_opportunities)
             if hidden_count:
                 st.caption(
                     f"{hidden_count} hidden (closed or no match)."
                 )
+
+            word_text = st.text_input(
+                "Words to look for in the title or description "
+                "(separated by commas, any of them)",
+                key=f"opportunity_words_{firm_id}",
+            )
+            words = parse_words(word_text)
+            matching_opportunities, non_matching_opportunities = (
+                split_by_words(visible_opportunities, words)
+            )
+            show_mode = st.radio(
+                "Show",
+                ("All", "Matching the words", "Not matching the words"),
+                index=0,
+                horizontal=True,
+                key=f"opportunity_show_{firm_id}",
+            )
+            if show_mode == "Matching the words":
+                shown_opportunities = matching_opportunities
+            elif show_mode == "Not matching the words":
+                shown_opportunities = non_matching_opportunities
+            else:
+                shown_opportunities = visible_opportunities
+            st.caption(
+                f"Showing {len(shown_opportunities)} of "
+                f"{len(opportunities)} opportunities."
+            )
+
+            opportunity_labels = {
+                opportunity["id"]: (
+                    f"{opportunity['title'] or ''} - "
+                    f"{opportunity['state']} (#{opportunity['id']})"
+                )
+                for opportunity in shown_opportunities
+            }
+            st.markdown("**Change the state of several opportunities**")
+            with st.form(
+                key=f"change_opportunity_states_{firm_id}",
+                clear_on_submit=False,
+                border=True,
+            ):
+                selected_opportunity_ids = st.multiselect(
+                    "Opportunities",
+                    options=list(opportunity_labels),
+                    format_func=opportunity_labels.__getitem__,
+                    key=f"selected_opportunities_{firm_id}",
+                )
+                new_state = st.selectbox(
+                    "New state",
+                    OPPORTUNITY_STATES,
+                    key=f"bulk_opportunity_state_{firm_id}",
+                )
+                apply_selected = st.form_submit_button(
+                    "Apply to selected",
+                    key=f"apply_opportunity_state_{firm_id}",
+                )
+
+            if apply_selected:
+                if not selected_opportunity_ids:
+                    st.warning("Select at least one opportunity.")
+                else:
+                    try:
+                        changed = set_opportunities_state(
+                            connection,
+                            selected_opportunity_ids,
+                            new_state,
+                        )
+                    except Exception as error:
+                        st.error(str(error))
+                    else:
+                        st.session_state[opportunity_action_key] = (
+                            "success",
+                            f"{changed} opportunities changed.",
+                        )
+                        st.rerun()
+
+            dismiss_ids = review_ids_to_dismiss(opportunities, words)
+            dismiss_count = len(dismiss_ids)
+            st.write(
+                f"{dismiss_count} 'Needs review' opportunities do not "
+                "match the words."
+            )
+            confirm_dismiss = st.checkbox(
+                "I understand this sets them to 'No match'",
+                key=f"confirm_dismiss_opportunities_{firm_id}",
+            )
+            dismiss_submitted = st.button(
+                "Set the non-matching 'Needs review' opportunities to "
+                "'No match'",
+                disabled=dismiss_count == 0 or not confirm_dismiss,
+                key=f"dismiss_opportunities_{firm_id}",
+            )
+            if dismiss_submitted:
+                try:
+                    changed = set_opportunities_state(
+                        connection,
+                        dismiss_ids,
+                        "No match",
+                    )
+                except Exception as error:
+                    st.error(str(error))
+                else:
+                    st.session_state[opportunity_action_key] = (
+                        "success",
+                        f"{changed} opportunities changed.",
+                    )
+                    st.rerun()
 
             if shown_opportunities:
                 opportunity_rows = [
@@ -791,36 +915,6 @@ def render_firms_page() -> None:
                         "No opportunities tracked yet. "
                         "Monitoring is manual for now: use the saved link."
                     )
-
-            for opportunity in shown_opportunities:
-                if opportunity["is_manual"]:
-                    continue
-                with st.expander(f"State: {opportunity['title']}"):
-                    with st.form(
-                        key=f"state_opp_{opportunity['id']}",
-                        clear_on_submit=False,
-                        border=True,
-                    ):
-                        new_state = st.selectbox(
-                            "State",
-                            OPPORTUNITY_STATES,
-                            index=OPPORTUNITY_STATES.index(
-                                opportunity["state"]
-                            ),
-                        )
-                        state_submitted = st.form_submit_button("Set state")
-
-                    if state_submitted:
-                        try:
-                            set_opportunity_state(
-                                connection,
-                                opportunity["id"],
-                                new_state,
-                            )
-                        except (ValueError, LookupError, sqlite3.Error) as error:
-                            st.error(str(error))
-                        else:
-                            st.rerun()
 
             with st.expander("Add an opportunity"):
                 with st.form(

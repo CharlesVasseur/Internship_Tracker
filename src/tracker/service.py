@@ -1,6 +1,7 @@
 """Write services for application, activity, and manual check records."""
 
 from datetime import date, datetime
+from collections.abc import Iterable
 import json
 import sqlite3
 from uuid import uuid4
@@ -542,6 +543,56 @@ def set_opportunity_state(
             "UPDATE opportunities SET state = ? WHERE id = ?",
             (state, opportunity_id),
         )
+
+
+def set_opportunities_state(
+    conn: sqlite3.Connection,
+    ids: Iterable[int],
+    state: str,
+) -> int:
+    """Set several opportunity states atomically and return the changed count."""
+    if state not in OPPORTUNITY_STATES:
+        raise ValueError(f"invalid opportunity state: {state}")
+    if not isinstance(ids, Iterable):
+        raise ValueError("opportunity ids must not be empty")
+
+    provided_ids = tuple(ids)
+    if not provided_ids:
+        raise ValueError("opportunity ids must not be empty")
+    if any(type(opportunity_id) is not int for opportunity_id in provided_ids):
+        raise ValueError("opportunity ids must be integers")
+
+    unique_ids = list(dict.fromkeys(provided_ids))
+    placeholders = ", ".join("?" for _ in unique_ids)
+    existing_rows = conn.execute(
+        f"SELECT id, state FROM opportunities WHERE id IN ({placeholders})",
+        unique_ids,
+    ).fetchall()
+    existing_states = {row["id"]: row["state"] for row in existing_rows}
+    missing_ids = [
+        opportunity_id
+        for opportunity_id in unique_ids
+        if opportunity_id not in existing_states
+    ]
+    if missing_ids:
+        raise LookupError(f"unknown opportunity ids: {missing_ids}")
+
+    changed = sum(
+        existing_states[opportunity_id] != state
+        for opportunity_id in unique_ids
+    )
+    with conn:
+        for opportunity_id in unique_ids:
+            cursor = conn.execute(
+                "UPDATE opportunities SET state = ? WHERE id = ?",
+                (state, opportunity_id),
+            )
+            if cursor.rowcount != 1:
+                raise LookupError(
+                    f"unknown opportunity id: {opportunity_id}"
+                )
+
+    return changed
 
 
 def delete_manual_opportunity(
