@@ -6,6 +6,7 @@ from tracker.db import connect, init_db
 from tracker.models import APPLICATION_STAGES
 from tracker.service import add_manual_opportunity
 from tracker.queries import (
+    count_review_opportunities_by_firm,
     count_by_stage,
     get_db_path,
     get_firm,
@@ -13,7 +14,9 @@ from tracker.queries import (
     list_applications,
     list_activities,
     list_checks,
+    list_firm_application_details,
     list_firms,
+    list_latest_check_results,
     list_next_actions,
     list_opportunity_deadlines,
     list_opportunities,
@@ -205,6 +208,66 @@ def test_application_counts_are_zero_one_and_two(tmp_path):
             "Sample Re": 1,
             "Test Pension": 0,
         }
+    finally:
+        connection.close()
+
+
+def test_list_firm_application_details_returns_all_stages_and_latest_action_fields(tmp_path):
+    connection, example_id, pension_id = seed_database(tmp_path / "tracker.db")
+    try:
+        connection.execute(
+            """
+            UPDATE applications
+            SET next_action = ?, next_action_date = ?
+            WHERE firm_id = ? AND stage = 'Contacted'
+            """,
+            ("Prepare materials", "2026-12-03", example_id),
+        )
+        connection.commit()
+
+        rows = list_firm_application_details(connection)
+        example_rows = [row for row in rows if row["firm_id"] == example_id]
+
+        assert [row["stage"] for row in example_rows] == [
+            "To research",
+            "Contacted",
+        ]
+        assert (
+            example_rows[-1]["next_action"],
+            example_rows[-1]["next_action_date"],
+        ) == ("Prepare materials", "2026-12-03")
+        assert all(row["firm_id"] != pension_id for row in rows)
+    finally:
+        connection.close()
+
+
+def test_count_review_opportunities_by_firm_counts_only_needs_review(tmp_path):
+    connection, example_id, pension_id = seed_database(tmp_path / "tracker.db")
+    try:
+        sample_id = next(
+            row["firm_id"]
+            for row in list_firms(connection)
+            if row["name"] == "Sample Re"
+        )
+        for firm_id, state in (
+            (example_id, "Needs review"),
+            (example_id, "Needs review"),
+            (example_id, "Open"),
+            (sample_id, "Needs review"),
+            (sample_id, "Closed"),
+        ):
+            connection.execute(
+                "INSERT INTO opportunities (firm_id, title, state) "
+                "VALUES (?, 'Synthetic opportunity', ?)",
+                (firm_id, state),
+            )
+        connection.commit()
+
+        assert count_review_opportunities_by_firm(connection) == {
+            example_id: 2,
+            sample_id: 1,
+        }
+        assert pension_id not in count_review_opportunities_by_firm(connection)
     finally:
         connection.close()
 
@@ -446,6 +509,37 @@ def test_list_checks_returns_newest_rows_for_one_firm_and_honours_limit(tmp_path
             "evidence_snippet",
         }
         assert len(list_checks(connection, pension_id)) == 1
+    finally:
+        connection.close()
+
+
+def test_list_latest_check_results_returns_newest_check_for_checked_firms(tmp_path):
+    connection, example_id, pension_id = seed_database(tmp_path / "tracker.db")
+    try:
+        for result, finished_at in (
+            ("ok", "2026-11-18T10:00:00"),
+            ("failed", "2026-11-19T10:00:00"),
+        ):
+            connection.execute(
+                """
+                INSERT INTO checks (
+                    firm_id, started_at, finished_at, result
+                ) VALUES (?, ?, ?, ?)
+                """,
+                (example_id, finished_at, finished_at, result),
+            )
+        connection.commit()
+
+        assert list_latest_check_results(connection) == [
+            {
+                "firm_id": example_id,
+                "checked_at": "2026-11-19T10:00:00",
+                "result": "failed",
+            }
+        ]
+        assert pension_id not in {
+            row["firm_id"] for row in list_latest_check_results(connection)
+        }
     finally:
         connection.close()
 

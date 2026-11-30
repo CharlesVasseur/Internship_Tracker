@@ -7,6 +7,9 @@ address = "127.0.0.1"
 [theme]
 base = "dark"
 primaryColor = "#6B9AC4"
-backgroundColor = "#03030A"
-secondaryBackgroundColor = "#000022"
+backgroundColor = "#0B1530"
+secondaryBackgroundColor = "#15244A"
 textColor = "#FAF3DD"
+
+[client]
+toolbarMode = "minimal"

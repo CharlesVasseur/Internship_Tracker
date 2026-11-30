@@ -97,6 +97,20 @@ def list_firms(
     return [dict(row) for row in rows]
 
 
+def list_firm_application_details(
+    conn: sqlite3.Connection,
+) -> list[dict]:
+    """Return all application stages and action fields, oldest application first."""
+    rows = conn.execute(
+        """
+        SELECT id AS application_id, firm_id, stage, next_action, next_action_date
+        FROM applications
+        ORDER BY firm_id, id
+        """
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def get_filter_options(conn: sqlite3.Connection) -> dict:
     """Return sorted values available for the sidebar filters."""
     countries = [
@@ -309,6 +323,21 @@ def list_opportunities(
     return opportunities
 
 
+def count_review_opportunities_by_firm(
+    conn: sqlite3.Connection,
+) -> dict[int, int]:
+    """Return Needs review opportunity counts for firms that have any."""
+    rows = conn.execute(
+        """
+        SELECT firm_id, COUNT(*) AS count
+        FROM opportunities
+        WHERE state = 'Needs review'
+        GROUP BY firm_id
+        """
+    ).fetchall()
+    return {row["firm_id"]: row["count"] for row in rows}
+
+
 def list_opportunity_deadlines(
     conn: sqlite3.Connection,
     today: str,
@@ -403,6 +432,28 @@ def list_checks(
         LIMIT ?
         """,
         (firm_id, limit),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def list_latest_check_results(conn: sqlite3.Connection) -> list[dict]:
+    """Return the newest check date and result for each firm that was checked."""
+    rows = conn.execute(
+        """
+        SELECT
+            c.firm_id,
+            COALESCE(c.finished_at, c.started_at) AS checked_at,
+            c.result
+        FROM checks AS c
+        WHERE c.id = (
+            SELECT newest.id
+            FROM checks AS newest
+            WHERE newest.firm_id = c.firm_id
+            ORDER BY newest.finished_at DESC, newest.id DESC
+            LIMIT 1
+        )
+        ORDER BY c.firm_id
+        """
     ).fetchall()
     return [dict(row) for row in rows]
 

@@ -2,7 +2,6 @@
 
 from pathlib import Path
 from datetime import date, datetime
-import hashlib
 import os
 import sqlite3
 
@@ -19,13 +18,16 @@ from tracker.monitor import (
 from tracker.queries import (
     get_db_path,
     get_firm,
-    get_filter_options,
     list_activities,
     list_applications,
     list_checks,
-    list_firms,
     list_opportunities,
     list_other_offices,
+)
+from tracker.ui.firms_list import (
+    FIRMS_VIEW_KEY,
+    SELECTED_FIRM_ID_KEY,
+    render_firms_list,
 )
 from tracker.opportunity_filter import (
     parse_words,
@@ -68,109 +70,31 @@ def render_firms_page() -> None:
     connection = None
     try:
         connection = connect(db_path)
-        options = get_filter_options(connection)
-
-        countries = st.sidebar.multiselect(
-            "Country",
-            options["countries"],
-        )
-        priorities = st.sidebar.multiselect(
-            "Priority",
-            options["priorities"],
-        )
-        stages = st.sidebar.multiselect(
-            "Stage",
-            options["stages"],
-        )
-        search = st.sidebar.text_input("Name or employer key")
-
-        all_firms = list_firms(connection)
-        shown_firms = list_firms(
-            connection,
-            countries=countries,
-            priorities=priorities,
-            stages=stages,
-            search=search,
-        )
-
-        employer_keys = {
-            firm["employer_key"]
-            for firm in shown_firms
-            if firm["employer_key"] is not None
-        }
-
-        metric_columns = st.columns(3)
-        metric_columns[0].metric("Total firms", len(all_firms))
-        metric_columns[1].metric("Firms shown", len(shown_firms))
-        metric_columns[2].metric("Employers shown", len(employer_keys))
-
-        if not shown_firms:
-            st.info("No firm matches these filters.")
+        if st.session_state.get(FIRMS_VIEW_KEY) != "detail":
+            render_firms_list(connection)
             return
 
-        rows = [
-            {
-                "Name": firm["name"],
-                "Link": firm["careers_url"],
-                "Country": firm["country"],
-                "City": firm["city"],
-                "Priority": firm["priority"],
-                "Latest stage": firm["stage"],
-                "Applications": firm["n_applications"],
-                "Next action": firm["next_action_date"],
-                "Last checked": (
-                    firm["last_successful_check"][:10]
-                    if firm["last_successful_check"] is not None
-                    else "never"
-                ),
-                "Category": firm["category"],
-                "Opening window": firm["opening_window"],
-                "Last verified": firm["last_verified"],
-            }
-            for firm in shown_firms
-        ]
-        filter_state = (countries, priorities, stages, search)
-        filter_hash = hashlib.sha1(
-            repr(filter_state).encode()
-        ).hexdigest()[:8]
-        table_key = f"firms_table_{filter_hash}"
-        table_event = st.dataframe(
-            rows,
-            hide_index=True,
-            column_order=[
-                "Name",
-                "Link",
-                "Country",
-                "City",
-                "Priority",
-                "Latest stage",
-                "Applications",
-                "Next action",
-                "Last checked",
-                "Category",
-                "Opening window",
-                "Last verified",
-            ],
-            column_config={
-                "Link": st.column_config.LinkColumn(
-                    "Link",
-                    display_text="Open",
-                ),
-            },
-            on_select="rerun",
-            selection_mode="single-row",
-            key=table_key,
-        )
+        selected_firm_id = st.session_state.get(SELECTED_FIRM_ID_KEY)
+        if not isinstance(selected_firm_id, int) or isinstance(
+            selected_firm_id, bool
+        ):
+            st.error("The selected firm ID is invalid.")
+            if st.button("Back", key="back_to_firms_list"):
+                st.session_state[FIRMS_VIEW_KEY] = "list"
+                st.session_state.pop(SELECTED_FIRM_ID_KEY, None)
+                st.rerun()
+            return
 
-        selected_rows = table_event.selection.rows
-        if selected_rows:
-            position = selected_rows[0]
-            if position < 0 or position >= len(shown_firms):
-                return
+        selected_firm = {"firm_id": selected_firm_id}
+        if selected_firm_id is not None:
+            if st.button("Back", key="back_to_firms_list"):
+                st.session_state[FIRMS_VIEW_KEY] = "list"
+                st.session_state.pop(SELECTED_FIRM_ID_KEY, None)
+                st.rerun()
 
-            selected_firm = shown_firms[position]
-            detail = get_firm(connection, selected_firm["firm_id"])
+            detail = get_firm(connection, selected_firm_id)
             if detail is None:
+                st.error("The selected firm no longer exists.")
                 return
 
             st.divider()

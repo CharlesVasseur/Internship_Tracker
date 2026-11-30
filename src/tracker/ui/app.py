@@ -10,6 +10,15 @@ st.set_page_config(
     layout="wide",
 )
 
+st.markdown(
+    """
+    <style>
+    .stMainBlockContainer { padding-left: 1rem; padding-right: 1rem; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 firms_page = st.Page(
     render_firms_page,
     title="Firms",
@@ -28,5 +37,5 @@ pipeline_page = st.Page(
     icon=":material/view_kanban:",
 )
 
-navigation = st.navigation([next_actions_page, pipeline_page, firms_page])
+navigation = st.navigation([firms_page, next_actions_page, pipeline_page])
 navigation.run()
