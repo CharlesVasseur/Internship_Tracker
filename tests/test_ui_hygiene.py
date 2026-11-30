@@ -10,11 +10,10 @@ import socket
 import pytest
 
 from tracker.db import connect
+from ui_helpers import _streamlit_socketpair
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE_ROOT = ROOT / "src"
-_ORIGINAL_SOCKETPAIR = socket.socketpair
-_ORIGINAL_SOCKET_CONNECT = socket.socket.connect
 
 
 def _source_files():
@@ -61,16 +60,6 @@ def test_streamlit_config_uses_theme_v1_and_preserves_local_server_settings():
         },
         "client": {"toolbarMode": "minimal"},
     }
-
-
-def _streamlit_socketpair(*args, **kwargs):
-    """Create Streamlit's Windows event-loop pipe while restoring the guard immediately."""
-    guarded_connect = socket.socket.connect
-    socket.socket.connect = _ORIGINAL_SOCKET_CONNECT
-    try:
-        return _ORIGINAL_SOCKETPAIR(*args, **kwargs)
-    finally:
-        socket.socket.connect = guarded_connect
 
 
 def test_landing_page_renders_against_a_synthetic_demo_database(
