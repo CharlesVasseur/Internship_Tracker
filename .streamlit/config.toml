@@ -7,8 +7,8 @@ address = "127.0.0.1"
 [theme]
 base = "dark"
 primaryColor = "#6B9AC4"
-backgroundColor = "#0B1530"
-secondaryBackgroundColor = "#15244A"
+backgroundColor = "#080F23"
+secondaryBackgroundColor = "#0E183D"
 textColor = "#FAF3DD"
 
 [client]

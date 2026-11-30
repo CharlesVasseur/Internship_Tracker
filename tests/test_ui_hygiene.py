@@ -9,6 +9,8 @@ import socket
 
 import pytest
 
+from tracker.db import connect
+
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE_ROOT = ROOT / "src"
 _ORIGINAL_SOCKETPAIR = socket.socketpair
@@ -53,8 +55,8 @@ def test_streamlit_config_uses_theme_v1_and_preserves_local_server_settings():
         "theme": {
             "base": "dark",
             "primaryColor": "#6B9AC4",
-            "backgroundColor": "#0B1530",
-            "secondaryBackgroundColor": "#15244A",
+            "backgroundColor": "#080F23",
+            "secondaryBackgroundColor": "#0E183D",
             "textColor": "#FAF3DD",
         },
         "client": {"toolbarMode": "minimal"},
@@ -97,6 +99,7 @@ def test_landing_page_renders_against_a_synthetic_demo_database(
 
     assert not app.exception
     assert app.dataframe
+    assert app.data_editor
 
     app.session_state["firms_country_filter"] = ["France"]
     app.run(timeout=15)
@@ -111,3 +114,28 @@ def test_landing_page_renders_against_a_synthetic_demo_database(
     assert not app.exception
     assert app.session_state["firms_view"] == "list"
     assert app.session_state["firms_country_filter"] == ["France"]
+
+    snapshot = app.session_state["firms_editor_snapshot"]
+    position = next(
+        index
+        for index, row in enumerate(snapshot)
+        if row["n_applications"] == 1
+    )
+    application_id = snapshot[position]["application_id"]
+    app.session_state["firms_editor_0"] = {
+        "edited_rows": {position: {"Next action": "Synthetic AppTest edit"}},
+        "added_rows": [],
+        "deleted_rows": [],
+    }
+    app.run(timeout=15)
+
+    with connect(database_path) as connection:
+        application = connection.execute(
+            "SELECT next_action FROM applications WHERE id = ?",
+            (application_id,),
+        ).fetchone()
+    assert (
+        not app.exception
+        and app.session_state["firms_editor_version"] == 1
+        and application["next_action"] == "Synthetic AppTest edit"
+    )

@@ -3,8 +3,14 @@
 import pytest
 
 from tracker.ui.firms_list import (
+    COUNTRY_FILTER_KEY,
     FIRM_COLUMNS,
+    FILTER_STATE_KEY,
+    PRIORITY_FILTER_KEY,
+    SEARCH_FILTER_KEY,
+    STAGE_FILTER_KEY,
     build_firm_rows,
+    clear_filter_state,
     filter_firms,
     firm_id_for_row,
 )
@@ -143,7 +149,7 @@ def test_row_builder_formats_nulls_and_hides_search_links():
     }
 
 
-def test_row_builder_adds_application_count_to_stage():
+def test_row_builder_keeps_stage_value_compatible_with_editor_options():
     row = build_firm_rows(
         [_firm(8, n_applications=3)],
         applications_by_firm={},
@@ -151,7 +157,37 @@ def test_row_builder_adds_application_count_to_stage():
         checks_by_firm={},
     )[0]
 
-    assert row["Stage"] == "To research (3 applications)"
+    assert row["Stage"] == "To research"
+
+
+def test_clear_filter_state_resets_widgets_and_saved_snapshot():
+    state = {
+        COUNTRY_FILTER_KEY: ["France"],
+        PRIORITY_FILTER_KEY: ["P1"],
+        STAGE_FILTER_KEY: ["Applied"],
+        SEARCH_FILTER_KEY: "Example",
+        FILTER_STATE_KEY: {
+            "countries": ["France"],
+            "priorities": ["P1"],
+            "stages": ["Applied"],
+            "search": "Example",
+        },
+    }
+
+    clear_filter_state(state)
+
+    assert state == {
+        COUNTRY_FILTER_KEY: [],
+        PRIORITY_FILTER_KEY: [],
+        STAGE_FILTER_KEY: [],
+        SEARCH_FILTER_KEY: "",
+        FILTER_STATE_KEY: {
+            "countries": [],
+            "priorities": [],
+            "stages": [],
+            "search": "",
+        },
+    }
 
 
 @pytest.mark.parametrize(

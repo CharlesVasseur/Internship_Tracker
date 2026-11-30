@@ -1,10 +1,12 @@
-"""Read-only Firms landing page helpers and renderer."""
+"""Firms landing page helpers and renderer."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
+from datetime import date
 import sqlite3
 
+from tracker.models import APPLICATION_STAGES
 from tracker.opportunity_filter import normalize_text
 from tracker.queries import (
     count_review_opportunities_by_firm,
@@ -13,6 +15,7 @@ from tracker.queries import (
     list_firms,
     list_latest_check_results,
 )
+from tracker.ui.table_edits import apply_table_edits
 
 
 FIRM_COLUMNS = (
@@ -33,10 +36,33 @@ PRIORITY_FILTER_KEY = "firms_priority_filter"
 STAGE_FILTER_KEY = "firms_stage_filter"
 SEARCH_FILTER_KEY = "firms_search_filter"
 FILTER_STATE_KEY = "firms_filter_state"
-TABLE_KEY = "firms_landing_table"
+EDITOR_VERSION_KEY = "firms_editor_version"
+EDITOR_SNAPSHOT_KEY = "firms_editor_snapshot"
+EDITOR_MESSAGES_KEY = "firms_editor_messages"
 OPEN_BUTTON_KEY = "firms_open_button"
 FIRMS_VIEW_KEY = "firms_view"
 SELECTED_FIRM_ID_KEY = "selected_firm_id"
+
+
+def clear_filter_state(state: MutableMapping[str, object]) -> None:
+    """Reset the four filter widgets and their saved values."""
+    state[COUNTRY_FILTER_KEY] = []
+    state[PRIORITY_FILTER_KEY] = []
+    state[STAGE_FILTER_KEY] = []
+    state[SEARCH_FILTER_KEY] = ""
+    state[FILTER_STATE_KEY] = {
+        "countries": [],
+        "priorities": [],
+        "stages": [],
+        "search": "",
+    }
+
+
+def _clear_filter_callback() -> None:
+    """Clear filters before Streamlit redraws their keyed widgets."""
+    import streamlit as st
+
+    clear_filter_state(st.session_state)
 
 
 def filter_firms(
@@ -89,8 +115,6 @@ def build_firm_rows(
         firm_id = firm["firm_id"]
         application = applications_by_firm.get(firm_id, {})
         stage = firm.get("stage") or ""
-        if firm.get("n_applications", 0) > 1 and stage:
-            stage = f"{stage} ({firm['n_applications']} applications)"
 
         country = firm.get("country") or ""
         city = firm.get("city") or ""
@@ -139,8 +163,26 @@ def firm_id_for_row(rows: Sequence[Mapping[str, object]], position: int) -> int 
 
 
 def render_firms_list(connection: sqlite3.Connection) -> None:
-    """Render the filterable read-only Firms landing table."""
+    """Render the filterable, editable Firms landing table."""
     import streamlit as st
+
+    editor_version = st.session_state.setdefault(EDITOR_VERSION_KEY, 0)
+    editor_key = f"firms_editor_{editor_version}"
+    editor_state = st.session_state.get(editor_key, {})
+    edited_rows = (
+        editor_state.get("edited_rows", {})
+        if isinstance(editor_state, Mapping)
+        else {}
+    )
+    if edited_rows:
+        st.session_state[EDITOR_MESSAGES_KEY] = apply_table_edits(
+            connection,
+            st.session_state.get(EDITOR_SNAPSHOT_KEY, []),
+            edited_rows,
+            date.today(),
+        )
+        st.session_state[EDITOR_VERSION_KEY] = editor_version + 1
+        st.rerun()
 
     options = get_filter_options(connection)
     saved_filters = st.session_state.get(FILTER_STATE_KEY, {})
@@ -155,7 +197,13 @@ def render_firms_list(connection: sqlite3.Connection) -> None:
             saved_filters.get(filter_name, default),
         )
 
-    country_column, priority_column, stage_column, search_column = st.columns(4)
+    (
+        country_column,
+        priority_column,
+        stage_column,
+        search_column,
+        clear_column,
+    ) = st.columns(5, vertical_alignment="bottom")
     countries = country_column.multiselect(
         "Country",
         options["countries"],
@@ -175,6 +223,11 @@ def render_firms_list(connection: sqlite3.Connection) -> None:
     search = search_column.text_input(
         "Name or employer key",
         key=SEARCH_FILTER_KEY,
+    )
+    clear_column.button(
+        "Clear filters",
+        on_click=_clear_filter_callback,
+        use_container_width=True,
     )
     st.session_state[FILTER_STATE_KEY] = {
         "countries": countries,
@@ -213,6 +266,26 @@ def render_firms_list(connection: sqlite3.Connection) -> None:
         review_counts,
         checks_by_firm,
     )
+    applications_count_by_firm = {
+        firm["firm_id"]: firm.get("n_applications", 0)
+        for firm in all_firms
+    }
+    st.session_state[EDITOR_SNAPSHOT_KEY] = [
+        {
+            "firm_id": row["_firm_id"],
+            "firm_name": row["Firm"],
+            "application_id": applications_by_firm.get(
+                row["_firm_id"], {}
+            ).get("application_id"),
+            "n_applications": applications_count_by_firm.get(
+                row["_firm_id"], 0
+            ),
+            "Stage": row["Stage"],
+            "Next action": row["Next action"],
+            "Due": row["Due"],
+        }
+        for row in rows
+    ]
 
     employers = {
         firm["employer_key"]
@@ -223,6 +296,11 @@ def render_firms_list(connection: sqlite3.Connection) -> None:
         f"{len(all_firms)} firms · {len(employers)} employers · "
         f"showing {len(rows)}"
     )
+    for message in st.session_state.pop(EDITOR_MESSAGES_KEY, []):
+        if message["kind"] == "success":
+            st.success(message["text"])
+        else:
+            st.error(message["text"])
 
     click = (
         st.session_state[OPEN_BUTTON_KEY]
@@ -237,21 +315,42 @@ def render_firms_list(connection: sqlite3.Connection) -> None:
             st.session_state[FIRMS_VIEW_KEY] = "detail"
             st.rerun()
 
-    st.dataframe(
+    st.data_editor(
         rows,
         width="stretch",
         height="content",
         hide_index=True,
+        num_rows="fixed",
         column_order=FIRM_COLUMNS,
+        disabled=[
+            "Firm",
+            "Location",
+            "Priority",
+            "Opportunities",
+            "Last check",
+            "Careers",
+            "_firm_id",
+        ],
         column_config={
             "Open": st.column_config.ButtonColumn(
                 "Open",
                 key=OPEN_BUTTON_KEY,
             ),
+            "Stage": st.column_config.SelectboxColumn(
+                "Stage",
+                options=APPLICATION_STAGES,
+                required=True,
+            ),
+            "Next action": st.column_config.TextColumn("Next action"),
+            "Due": st.column_config.TextColumn(
+                "Due",
+                validate=r"^(\d{4}-\d{2}-\d{2})?$",
+            ),
             "Careers": st.column_config.LinkColumn(
                 "Careers",
                 display_text="Open",
             ),
+            "_firm_id": None,
         },
-        key=TABLE_KEY,
+        key=editor_key,
     )
