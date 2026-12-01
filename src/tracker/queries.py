@@ -97,6 +97,19 @@ def list_firms(
     return [dict(row) for row in rows]
 
 
+def list_automated_firms(conn: sqlite3.Connection) -> list[dict]:
+    """Return firms configured for automatic checks, ordered by name."""
+    rows = conn.execute(
+        """
+        SELECT id AS firm_id, name, country, monitoring, source_config
+        FROM firms
+        WHERE monitoring = 'automated'
+        ORDER BY name COLLATE NOCASE, name, country, id
+        """
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def list_firm_application_details(
     conn: sqlite3.Connection,
 ) -> list[dict]:

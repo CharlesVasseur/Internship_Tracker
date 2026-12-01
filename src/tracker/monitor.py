@@ -15,6 +15,7 @@ from tracker.triage.cache import RecordingTransport, ReplayTransport, ResponseCa
 from tracker.triage.contract import utc_now_iso
 from tracker.triage.fetcher import Fetcher
 from tracker.triage.transport import build_user_agent, urllib_transport
+from tracker.queries import list_checks
 
 
 MIN_MINUTES_BETWEEN_CHECKS = 30
@@ -217,3 +218,51 @@ def run_check(
     request_log = getattr(fetcher, "request_log", None)
     summary["requests"] = len(request_log) if request_log is not None else None
     return summary
+
+
+def run_live_check(conn: sqlite3.Connection, firm_id: int) -> dict:
+    """Run one live check and format the message previously shown by Check now."""
+    try:
+        check_result = run_check(conn, firm_id)
+    except (ValueError, LookupError, sqlite3.Error) as error:
+        return {
+            "firm_id": firm_id,
+            "kind": "error",
+            "message": str(error),
+        }
+
+    status = check_result["status"]
+    if status in ("ok", "empty"):
+        message = (
+            f"Check {status}: "
+            f"{check_result['new']} new, "
+            f"{check_result['changed']} changed, "
+            f"{check_result['unchanged']} unchanged, "
+            f"{check_result['missing']} missing, "
+            f"{check_result['closed']} closed, "
+            f"{check_result['reopened']} reopened "
+            f"({check_result['requests']} requests)."
+        )
+        kind = "ok"
+    elif status in ("failed", "blocked"):
+        newest_checks = list_checks(conn, firm_id, limit=1)
+        newest = newest_checks[0] if newest_checks else None
+        error_text = (
+            newest["error"]
+            if newest is not None and newest["error"]
+            else "unknown error"
+        )
+        message = (
+            f"Check {status}: {error_text}. "
+            "Nothing was changed in your opportunities."
+        )
+        kind = status
+    else:
+        kind = "error"
+        message = f"Check returned an unexpected status: {status}."
+
+    return {
+        "firm_id": firm_id,
+        "kind": kind,
+        "message": message,
+    }

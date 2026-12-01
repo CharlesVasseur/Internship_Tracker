@@ -10,6 +10,7 @@ from tracker.db import connect, init_db
 from tracker.monitor import load_monitoring_config
 from tracker.queries import (
     get_db_path,
+    list_automated_firms,
     list_firms,
     list_latest_check_results,
 )
@@ -68,24 +69,13 @@ def render_monitoring_page() -> None:
     connection = None
     try:
         connection = connect(db_path)
-        monitoring_by_firm = {
-            row["firm_id"]: dict(row)
-            for row in connection.execute(
-                """
-                SELECT id AS firm_id, monitoring, source_config
-                FROM firms
-                """
-            )
-        }
-        firms = [
-            {**firm, **monitoring_by_firm[firm["firm_id"]]}
-            for firm in list_firms(connection)
-        ]
+        firms = list_automated_firms(connection)
+        manual_count = len(list_firms(connection)) - len(firms)
         latest_checks = {
             check["firm_id"]: check
             for check in list_latest_check_results(connection)
         }
-        rows, manual_count = build_monitoring_rows(firms, latest_checks)
+        rows, _ = build_monitoring_rows(firms, latest_checks)
     except (sqlite3.Error, ValueError) as error:
         st.error(f"Could not load monitoring data: {error}")
         return

@@ -9,6 +9,7 @@ import socket
 
 import pytest
 
+import tracker.queries as queries_module
 from tracker.ui.firms_list import firm_id_for_row
 from tracker.ui.monitoring_page import (
     MONITORING_OPEN_KEY,
@@ -251,6 +252,48 @@ def test_monitoring_page_shows_one_automated_firm_and_manual_count(
     assert len(app.session_state[MONITORING_ROWS_KEY]) == 1
     assert app.session_state[MONITORING_ROWS_KEY][0]["Result"] == "ok"
     assert any(element.value == "13 manual firms" for element in app.caption)
+
+
+def test_monitoring_page_uses_automated_firms_query(
+    demo_database,
+    monkeypatch,
+):
+    original = queries_module.list_automated_firms
+    calls = []
+
+    def observe_query(connection):
+        calls.append(True)
+        return original(connection)
+
+    monkeypatch.setattr(
+        queries_module,
+        "list_automated_firms",
+        observe_query,
+    )
+    app = _app_test(demo_database, monkeypatch)
+    app.switch_page("monitoring_page.py").run(timeout=15)
+
+    assert not app.exception
+    assert calls == [True]
+
+
+def test_demo_header_disables_check_all_with_reason(
+    demo_database,
+    monkeypatch,
+):
+    app = _app_test(demo_database, monkeypatch)
+    check_button = next(
+        button
+        for button in app.button
+        if button.label == "⟳ Check automated firms"
+    )
+
+    assert not app.exception
+    assert check_button.disabled
+    assert any(
+        "Demo database: checks are disabled" in element.value
+        for element in app.caption
+    )
 
 
 def test_about_page_explains_request_limits_without_urls(

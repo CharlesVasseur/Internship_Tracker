@@ -10,6 +10,7 @@ import sqlite3
 import pytest
 
 from ui_helpers import _streamlit_socketpair
+import tracker.ui.firm_view as firm_view_module
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -202,3 +203,37 @@ def test_saving_application_keeps_application_tab_selected(
 
     assert not app.exception
     assert app.session_state[tab_key] == "Application"
+
+
+def test_check_now_calls_shared_live_check(
+    demo_database,
+    monkeypatch,
+):
+    """The Monitoring tab routes Check now through the shared live function."""
+    firm_id = _firm_id_for_kind(demo_database, "automated_70")
+    calls = []
+
+    def fake_live_check(connection, called_firm_id):
+        calls.append((connection, called_firm_id))
+        return {"kind": "ok", "message": "Synthetic check message"}
+
+    monkeypatch.setattr(firm_view_module, "run_live_check", fake_live_check)
+    app = _app_for_firm(demo_database, firm_id, monkeypatch)
+    tab_key = f"firm_tabs_{firm_id}"
+    app.session_state[tab_key] = "Monitoring"
+    app.run(timeout=15)
+
+    check_button = next(
+        button
+        for button in app.button
+        if button.label == "Check now (automatic)"
+    )
+    check_button.click().run(timeout=15)
+
+    assert not app.exception
+    assert len(calls) == 1
+    assert calls[0][1] == firm_id
+    assert any(
+        "Synthetic check message" in element.value
+        for element in app.success
+    )

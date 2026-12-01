@@ -13,7 +13,7 @@ from tracker.models import APPLICATION_STAGES, OPPORTUNITY_STATES
 from tracker.monitor import (
     MIN_MINUTES_BETWEEN_CHECKS,
     load_monitoring_config,
-    run_check,
+    run_live_check,
 )
 from tracker.opportunity_filter import (
     parse_words,
@@ -472,42 +472,18 @@ def render_monitoring_tab(
                 )
 
             if run_submitted:
-                try:
-                    with st.spinner("Checking..."):
-                        check_result = run_check(conn, firm_id)
-                except (ValueError, LookupError, sqlite3.Error) as error:
-                    st.error(str(error))
+                with st.spinner("Checking..."):
+                    outcome = run_live_check(conn, firm_id)
+                if outcome["kind"] == "error":
+                    st.error(outcome["message"])
                 else:
-                    newest_checks = list_checks(
-                        conn,
-                        firm_id,
-                        limit=1,
+                    message_kind = (
+                        "success" if outcome["kind"] == "ok" else "error"
                     )
-                    newest = newest_checks[0] if newest_checks else None
-                    status = check_result["status"]
-                    if status in ("ok", "empty"):
-                        text = (
-                            f"Check {status}: "
-                            f"{check_result['new']} new, "
-                            f"{check_result['changed']} changed, "
-                            f"{check_result['unchanged']} unchanged, "
-                            f"{check_result['missing']} missing, "
-                            f"{check_result['closed']} closed, "
-                            f"{check_result['reopened']} reopened "
-                            f"({check_result['requests']} requests)."
-                        )
-                        st.session_state[check_msg_key] = ("success", text)
-                    elif status in ("failed", "blocked"):
-                        error_text = (
-                            newest["error"]
-                            if newest is not None and newest["error"]
-                            else "unknown error"
-                        )
-                        text = (
-                            f"Check {status}: {error_text}. "
-                            "Nothing was changed in your opportunities."
-                        )
-                        st.session_state[check_msg_key] = ("error", text)
+                    st.session_state[check_msg_key] = (
+                        message_kind,
+                        outcome["message"],
+                    )
                     st.rerun()
 
             with st.form(
