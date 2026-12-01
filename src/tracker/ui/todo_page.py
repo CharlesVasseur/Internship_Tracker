@@ -5,8 +5,6 @@ from datetime import date
 from pathlib import Path
 import sqlite3
 
-import streamlit as st
-
 from tracker.db import connect, init_db
 from tracker.queries import (
     get_db_path,
@@ -77,6 +75,8 @@ def build_todo_rows(
 
 def render_todo_page() -> None:
     """Render the combined actions and deadlines table."""
+    import streamlit as st
+
     db_path = get_db_path()
     if not Path(db_path).is_file():
         st.error(f"Database not found: {db_path}")

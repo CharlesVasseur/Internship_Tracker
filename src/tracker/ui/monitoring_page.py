@@ -4,8 +4,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 import sqlite3
 
-import streamlit as st
-
 from tracker.db import connect, init_db
 from tracker.monitor import load_monitoring_config
 from tracker.queries import (
@@ -55,6 +53,8 @@ def build_monitoring_rows(
 
 def render_monitoring_page() -> None:
     """Render the read-only list of automated firms."""
+    import streamlit as st
+
     db_path = get_db_path()
     if not Path(db_path).is_file():
         st.error(f"Database not found: {db_path}")
