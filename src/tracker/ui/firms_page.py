@@ -57,3 +57,7 @@ def render_firms_page() -> None:
     finally:
         if connection is not None:
             connection.close()
+
+
+if __name__ == "__main__":
+    render_firms_page()
