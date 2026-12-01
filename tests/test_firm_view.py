@@ -9,6 +9,8 @@ import sqlite3
 
 import pytest
 
+pytest.importorskip("streamlit")
+
 from ui_helpers import _streamlit_socketpair
 import tracker.ui.firm_view as firm_view_module
 
