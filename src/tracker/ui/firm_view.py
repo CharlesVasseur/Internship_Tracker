@@ -368,8 +368,14 @@ def render_monitoring_tab(
         with st.expander("Enable automatic checks (advanced)"):
             st.warning(
                 "Only for sites whose terms of use you have READ and that "
-                "do not forbid automated access. A check makes about 8 "
-                "requests, one per second, only when you click Check now."
+                "do not forbid automated access. A check of the one "
+                "supported site typically takes about 8 requests. The code "
+                "allows at most 30 API list pages by default, plus the "
+                "listing request and robots.txt (32 request targets before "
+                "retries or redirects). A retryable failed request may be "
+                "retried up to twice, and redirects can add requests, so "
+                "there is no fixed total-request cap. The page limit is "
+                "stored in each source configuration."
             )
             with st.form(
                 key=f"enable_monitoring_{firm_id}",
@@ -462,8 +468,14 @@ def render_monitoring_tab(
             )
             st.caption(
                 f"Cooldown: at least {MIN_MINUTES_BETWEEN_CHECKS} minutes "
-                "between automatic checks. A check makes about 8 requests, "
-                "one per second."
+                "between automatic checks. A check of the one supported "
+                "site typically takes about 8 requests. The code allows at "
+                "most 30 API list pages by default, plus the listing request "
+                "and robots.txt (32 request targets before retries or "
+                "redirects). A retryable failed request may be retried up to "
+                "twice, and redirects can add requests, so there is no fixed "
+                "total-request cap. The page limit is stored in each source "
+                "configuration."
             )
             with st.form(
                 key=f"run_check_{firm_id}",

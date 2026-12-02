@@ -1,4 +1,4 @@
-# Test matrix (end of T5, 17 Nov 2026)
+# Test matrix (2 Dec 2026)
 
 Which test checks which rule of `docs/triage_contract.md`, and what is still unchecked.
 It replaces the T5.1 snapshot taken before the gap tests. This file is a snapshot, not a second source of
@@ -8,8 +8,8 @@ truth: the spec wins.
 
 | | |
 |---|---|
-| Tests on the author's machine | 1371 pass (all of them, including the real-capture tests and the firm-name check) |
-| Tests in continuous integration | 1365 pass and 6 are skipped (the five real-capture tests and the firm-name check: their files are not in the repository) |
+| Tests on the author's machine | 1732 pass (all of them, including the real-capture tests and the firm-name check) |
+| Tests in continuous integration | 1708 pass and 3 are skipped (tests requiring local-only files are skipped in CI) |
 | Coverage of `src/tracker/triage` | 98% of lines and branches (1953 statements, 31 missed, 14 partial branches); measured in an analysis run, not part of the project |
 
 Status words: **Covered** = at least one test fails if the rule is broken. **Partly** = some of the rule is

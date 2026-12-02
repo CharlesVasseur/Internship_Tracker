@@ -43,8 +43,13 @@ def confirm_check_all_dialog(
     for firm in eligible_firms:
         st.write(str(firm["name"] or ""))
     st.caption(
-        "About 8 requests per firm, at most 1 per second per site, "
-        "robots.txt first."
+        "A check of the one supported site typically takes about 8 requests. "
+        "The code allows at most 30 API list pages by default, plus the "
+        "listing request and robots.txt (32 request targets before retries "
+        "or redirects). A retryable failed request may be retried up to "
+        "twice, and redirects can add requests, so there is no fixed "
+        "total-request cap. The page limit is stored in each source "
+        "configuration."
     )
     st.write(
         "Contact address set: "

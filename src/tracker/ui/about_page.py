@@ -9,12 +9,13 @@ def render_about_page() -> None:
     st.markdown(
         """
 - This is a personal tool run on one student's computer.
-- Requests are made ONLY when a person clicks Check now (later, Check automated firms).
+- Requests are made only when a person starts a check: Check now, Check automated firms, or a live triage run.
+- App checks and triage use the same polite Fetcher implementation.
 - robots.txt is read first.
 - Requests use GET only.
-- The tool makes at most about 1 request per second per host.
-- A check makes at most about 8 requests.
-- At least 30 minutes pass between two checks of the same firm.
+- Requests are paced at no more than about 1 per second per host.
+- A check of the one supported site typically takes about 8 requests. The code allows at most 30 API list pages by default, plus the listing request and robots.txt (32 request targets before retries or redirects). A retryable failed request may be retried up to twice, and redirects can add requests, so there is no fixed total-request cap. The page limit is stored in each source configuration.
+- At least 30 minutes pass between automatic checks of the same firm.
 - The tool stops on 401, 403 or 429.
 - TLS verification is never disabled.
 - Every request carries a User-Agent that names the project and a contact address.
