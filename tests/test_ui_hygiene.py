@@ -92,12 +92,14 @@ def test_landing_page_renders_against_a_synthetic_demo_database(
 
     app.session_state["firms_country_filter"] = ["France"]
     app.run(timeout=15)
+    app.session_state["firms_origin_page"] = "monitoring"
     app.session_state["firms_open_button"] = {"row": 0, "label": "Open"}
     app.run(timeout=15)
 
     assert not app.exception
     assert app.session_state["firms_view"] == "detail"
     assert app.session_state["selected_firm_id"] == 1
+    assert "firms_origin_page" not in app.session_state
     app.button(key="back_to_firms_list").click().run(timeout=15)
 
     assert not app.exception

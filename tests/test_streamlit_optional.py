@@ -25,6 +25,8 @@ import tracker.ui.firms_list
 import tracker.ui.table_edits
 import tracker.ui.todo_page
 import tracker.ui.monitoring_page
+import tracker.ui.page_origins
+import tracker.ui.stage_markers
 """
     environment = os.environ.copy()
     environment["PYTHONPATH"] = str(SOURCE_ROOT)

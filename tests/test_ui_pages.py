@@ -7,15 +7,19 @@ streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 
 from datetime import date
 import importlib.util
+import json
 import os
 from pathlib import Path
 import socket
 
 import tracker.queries as queries_module
+from tracker.models import APPLICATION_STAGES
 from tracker.ui.monitoring_page import (
     MONITORING_OPEN_KEY,
     MONITORING_ROWS_KEY,
 )
+from tracker.ui.page_origins import FIRMS_ORIGIN_PAGE_KEY
+from tracker.ui.stage_markers import STAGE_MARKERS
 from tracker.ui.todo_page import (
     TODO_OPEN_KEY,
     TODO_ROWS_KEY,
@@ -192,10 +196,15 @@ def test_database_header_uses_only_file_name_and_marks_demo(
 
 
 @pytest.mark.parametrize(
-    ("page_path", "open_key", "rows_key"),
+    ("page_path", "open_key", "rows_key", "expected_origin"),
     [
-        ("todo_page.py", TODO_OPEN_KEY, TODO_ROWS_KEY),
-        ("monitoring_page.py", MONITORING_OPEN_KEY, MONITORING_ROWS_KEY),
+        ("todo_page.py", TODO_OPEN_KEY, TODO_ROWS_KEY, "todo"),
+        (
+            "monitoring_page.py",
+            MONITORING_OPEN_KEY,
+            MONITORING_ROWS_KEY,
+            "monitoring",
+        ),
     ],
 )
 def test_open_button_switches_to_firm_detail(
@@ -204,13 +213,88 @@ def test_open_button_switches_to_firm_detail(
     page_path,
     open_key,
     rows_key,
+    expected_origin,
 ):
     app = _app_test(demo_database, monkeypatch)
     app.switch_page(page_path).run(timeout=15)
     firm_id = app.session_state[rows_key][0]["_firm_id"]
+    app.session_state[FIRMS_ORIGIN_PAGE_KEY] = "stale"
     app.session_state[open_key] = {"row": 0, "label": "Open"}
     app.run(timeout=15)
 
     assert not app.exception
     assert app.session_state["selected_firm_id"] == firm_id
     assert app.session_state["firms_view"] == "detail"
+    assert app.session_state[FIRMS_ORIGIN_PAGE_KEY] == expected_origin
+
+
+@pytest.mark.parametrize(
+    ("page_path", "expected_origin"),
+    [
+        ("todo_page.py", "todo"),
+        ("monitoring_page.py", "monitoring"),
+    ],
+)
+def test_back_returns_to_the_origin_page_and_clears_origin(
+    demo_database,
+    monkeypatch,
+    page_path,
+    expected_origin,
+):
+    app = _app_test(demo_database, monkeypatch)
+    app.session_state[FIRMS_ORIGIN_PAGE_KEY] = expected_origin
+    app.session_state["firms_view"] = "detail"
+    app.session_state["selected_firm_id"] = 1
+    app.run(timeout=15)
+
+    app.button(key="back_to_firms_list").click().run(timeout=15)
+
+    assert not app.exception
+    assert FIRMS_ORIGIN_PAGE_KEY not in app.session_state
+    assert app.session_state["firms_view"] == "list"
+    columns = list(app.dataframe[0].value.columns)
+    if page_path == "todo_page.py":
+        assert "When" in columns
+    else:
+        assert "Terms reading" in columns
+
+
+def test_back_without_origin_returns_to_the_firms_list(
+    demo_database,
+    monkeypatch,
+):
+    app = _app_test(demo_database, monkeypatch)
+    app.session_state["firms_view"] = "detail"
+    app.session_state["selected_firm_id"] = 1
+    app.run(timeout=15)
+
+    app.button(key="back_to_firms_list").click().run(timeout=15)
+
+    assert not app.exception
+    assert app.session_state["firms_view"] == "list"
+    assert "selected_firm_id" not in app.session_state
+    assert app.data_editor
+
+
+def test_firms_editor_hides_last_check_and_formats_stage_options(
+    demo_database,
+    monkeypatch,
+):
+    app = _app_test(demo_database, monkeypatch)
+    editor = app.data_editor[0]
+    columns = json.loads(editor.proto.columns)
+
+    assert "Last check" not in editor.proto.column_order
+    assert "Last check" not in columns
+    stage_options = columns["Stage"]["type_config"]["options"]
+    assert [option["value"] for option in stage_options] == list(
+        APPLICATION_STAGES
+    )
+    assert {
+        option["value"]: option["label"] for option in stage_options
+    } == {
+        stage: (
+            f"{marker} {stage}" if marker else stage
+        )
+        for stage, marker in STAGE_MARKERS.items()
+    }

@@ -40,6 +40,10 @@ from tracker.service import (
     update_firm_link,
     update_manual_opportunity,
 )
+from tracker.ui.page_origins import (
+    FIRMS_ORIGIN_PAGE_KEY,
+    page_source_for_origin,
+)
 
 
 def render_firm_view(conn: sqlite3.Connection, firm_id: int) -> None:
@@ -63,9 +67,14 @@ def render_firm_view(conn: sqlite3.Connection, firm_id: int) -> None:
         f"Current stage: {stage}"
     )
     if st.button("Back", key="back_to_firms_list"):
+        origin = st.session_state.pop(FIRMS_ORIGIN_PAGE_KEY, None)
+        page_source = page_source_for_origin(origin)
         st.session_state["firms_view"] = "list"
         st.session_state.pop("selected_firm_id", None)
-        st.rerun()
+        if page_source is None:
+            st.rerun()
+        else:
+            st.switch_page(page_source)
 
     overview_tab, application_tab, opportunities_tab, monitoring_tab = st.tabs(
         ["Overview", "Application", "Opportunities", "Monitoring"],

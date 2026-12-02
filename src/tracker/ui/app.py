@@ -22,6 +22,7 @@ from tracker.ui.monitoring_page import (
     MONITORING_OPEN_KEY,
     MONITORING_ROWS_KEY,
 )
+from tracker.ui.page_origins import FIRMS_ORIGIN_PAGE_KEY
 from tracker.ui.todo_page import (
     TODO_OPEN_KEY,
     TODO_ROWS_KEY,
@@ -231,9 +232,9 @@ if check_results is not None:
         st.session_state.pop(CHECK_ALL_RESULTS_KEY, None)
         st.rerun()
 
-for open_key, rows_key in (
-    (TODO_OPEN_KEY, TODO_ROWS_KEY),
-    (MONITORING_OPEN_KEY, MONITORING_ROWS_KEY),
+for open_key, rows_key, origin in (
+    (TODO_OPEN_KEY, TODO_ROWS_KEY, "todo"),
+    (MONITORING_OPEN_KEY, MONITORING_ROWS_KEY, "monitoring"),
 ):
     click = st.session_state.pop(open_key, None)
     if click is None:
@@ -247,6 +248,7 @@ for open_key, rows_key in (
     if firm_id is None:
         st.error("Could not open the selected firm.")
         continue
+    st.session_state[FIRMS_ORIGIN_PAGE_KEY] = origin
     st.session_state[SELECTED_FIRM_ID_KEY] = firm_id
     st.session_state[FIRMS_VIEW_KEY] = "detail"
     st.switch_page(firms_page)

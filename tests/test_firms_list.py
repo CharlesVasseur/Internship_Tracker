@@ -108,7 +108,6 @@ def test_row_builder_has_display_columns_in_order_and_keeps_id_hidden():
         [_firm(7)],
         applications_by_firm={},
         review_counts_by_firm={},
-        checks_by_firm={},
     )[0]
 
     assert tuple(row) == (*FIRM_COLUMNS, "_firm_id")
@@ -131,7 +130,6 @@ def test_row_builder_formats_nulls_and_hides_search_links():
         ],
         applications_by_firm={},
         review_counts_by_firm={},
-        checks_by_firm={},
     )[0]
 
     assert row == {
@@ -143,7 +141,6 @@ def test_row_builder_formats_nulls_and_hides_search_links():
         "Next action": "",
         "Due": "",
         "Opportunities": "-",
-        "Last check": "never",
         "Careers": "",
         "_firm_id": 7,
     }
@@ -154,7 +151,6 @@ def test_row_builder_keeps_stage_value_compatible_with_editor_options():
         [_firm(8, n_applications=3)],
         applications_by_firm={},
         review_counts_by_firm={},
-        checks_by_firm={},
     )[0]
 
     assert row["Stage"] == "To research"
@@ -199,7 +195,6 @@ def test_row_builder_labels_review_opportunities(review_count, expected):
         [_firm(9)],
         applications_by_firm={},
         review_counts_by_firm={9: review_count},
-        checks_by_firm={},
     )[0]
 
     assert row["Opportunities"] == expected
@@ -237,7 +232,6 @@ def test_row_builder_only_exposes_careers_and_posting_links(
         ],
         applications_by_firm={},
         review_counts_by_firm={},
-        checks_by_firm={},
     )[0]
 
     assert row["Careers"] == expected
@@ -256,13 +250,12 @@ def test_row_builder_formats_location(country, city, expected):
         [_firm(11, country=country, city=city)],
         applications_by_firm={},
         review_counts_by_firm={},
-        checks_by_firm={},
     )[0]
 
     assert row["Location"] == expected
 
 
-def test_row_builder_uses_due_text_and_latest_check_date_and_result():
+def test_row_builder_uses_due_text_without_a_last_check_cell():
     row = build_firm_rows(
         [_firm(12)],
         applications_by_firm={
@@ -272,19 +265,13 @@ def test_row_builder_uses_due_text_and_latest_check_date_and_result():
             }
         },
         review_counts_by_firm={},
-        checks_by_firm={
-            12: {
-                "checked_at": "2026-11-29T10:15:00",
-                "result": "failed",
-            }
-        },
     )[0]
 
-    assert (row["Next action"], row["Due"], row["Last check"]) == (
+    assert (row["Next action"], row["Due"]) == (
         "Prepare materials",
         "2026-12-03",
-        "2026-11-29 · failed",
     )
+    assert "Last check" not in row
 
 
 def test_firm_id_for_row_returns_the_clicked_row_id():
