@@ -2,10 +2,7 @@
 
 [![tests](https://github.com/CharlesVasseur/Internship_Tracker/actions/workflows/tests.yml/badge.svg)](https://github.com/CharlesVasseur/Internship_Tracker/actions/workflows/tests.yml)
 
-A local Python dashboard for following internship opportunities at firms you choose. It runs on your
-computer, stores records in SQLite, and makes no requests until you start a check.
-
-**Status:** the *triage* module is complete and has run live. It decides, for each firm, how its careers page can be monitored (feed, structured data, recruiting system, plain HTML, JavaScript-only, or manual). The first live run (T6) on the 19 surveyed firms gave 1 automatic, 11 probable, 1 manual, 2 blocked and 4 unresolved, so the gate is UNDECIDED under the contract (see `docs/t6_handoff.md`). The module is also tested offline (synthetic scenarios, gap tests, random-input tests) on Windows, macOS and Linux through continuous integration. The local dashboard includes Next actions, Pipeline and Firms pages backed by SQLite.
+A local Python dashboard for following internship opportunities at firms you choose. It runs on your computer, stores records in SQLite, and makes no requests until you start a check.
 
 ## Quick start
 
